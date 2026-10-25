@@ -1,20 +1,20 @@
 # Alexa Wake-on-LAN via Tailscale Funnel
 
-A self-hosted replacement for the discontinued Amazon Alexa Wake-on-LAN skill. Say *"Alexa, turn on my PC"* and a magic packet wakes your machine — no public IP, no port forwarding, no subscription required.
+A self-hosted replacement for the discontinued Amazon Alexa Wake-on-LAN skill. Say *"Alexa, turn on my PC"* and a magic packet wakes your machine — no public IP, no port forwarding, no subscription required. All free.
 
 ## How it works
 
 ![Architecture diagram](diagram.svg)
 
 1. You issue a voice command to Alexa to trigger a routine.
-2. The [Voice Monkey](https://voicemonkey.io/docs#introduction) Alexa skill triggers a user-defined HTTP request with a secret token in the JSON body.
+2. Your own Alexa skill triggers a user-defined HTTP request with a secret token in the JSON body.
 3. [Tailscale Funnel](https://tailscale.com/docs/concepts/what-is-tailscale) exposes the server to the internet over HTTPS — no public IP or router configuration needed. See also [this intro video](https://www.youtube.com/watch?v=sPdvyR7bLqI).
 4. The WoL server validates the token and sends a UDP magic packet on the LAN.
 5. Your PC wakes up.
 
 ### Everything is free
 
-- **Voice Monkey** — free tier is sufficient (up to 3 flows / routines).
+- **Your own Custom Alexa Skill** - sufficient for triggering the WoL server
 - **Tailscale** — free for personal use; Funnel is included.
 - **This server** — runs in Docker on any small always-on box (Raspberry Pi, Orange Pi, NAS, etc.).
 
@@ -174,12 +174,112 @@ Expected response behavior for a valid authenticated request:
 
 Invalid or unauthorized requests, including an unrecognized `action` value, are still silently dropped with no HTTP response.
 
-### 5. Configure Voice Monkey
+### 5. Configure Custom Alexa Skill
 
-1. Create a new monkey in the Voice Monkey dashboard. Follow [Voice Monkey instructions](https://voicemonkey.io/docs#getting-started).
-2. Add a new Flow with a `Web Request` Action.
-3. Select POST, fill your Tailscale domain `https://<TS_HOSTNAME>.<tailnet>.ts.net/`, paste your JSON body `{"token":"<some_token>"}` (or use `{"token":"<some_token>","action":"health"}` instead to configure a separate healthcheck flow).
-4. Trigger the Flow manually and check the Docker logs.
+#### 1. Create the skill
+Open the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask) and sign in with the same Amazon account used by your Echo.
+
+Create a skill with these settings:
+
+| Setting    | Value |
+| -------- | ------- |
+| Skill name  | Computer Wake    |
+| Language | Match your Echo’s language, such as English (US)     |
+| Skill model    | Custom    |
+| Hosting | Alexa-hosted (Node.js) |
+| Template | Start from Scratch, or the basic Hello World template |
+
+
+You do not need Smart Home, account linking, API Gateway, or a separately configured Lambda function.
+
+#### 2. Define the voice commands
+
+In Build → Interaction Model → JSON Editor, replace the interaction model with:
+
+```json
+{
+    "interactionModel": {
+        "languageModel": {
+            "invocationName": "computer wake",
+            "intents": [
+                {
+                    "name": "AMAZON.CancelIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.HelpIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.StopIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.NavigateHomeIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.FallbackIntent",
+                    "samples": []
+                },
+                {
+                    "name": "WakeComputerIntent",
+                    "slots": [],
+                    "samples": [
+                        "turn on the computer",
+                        "turn on my PC",
+                        "turn on my computer",
+                        "wake the computer",
+                        "wake my computer"
+                    ]
+                }
+            ],
+            "types": []
+        }
+    }
+}
+```
+Click Save Model, then Build Model.
+
+Here, computer wake is the invocation name: the phrase Alexa uses to select your skill.
+
+#### 3. Add the webhook code
+
+Open Code → `lambda_function.py` and replace its contents with the code from the repository.
+
+Change the two configuration values at the top to your Funnel `WOL_URL` and existing `WOL_TOKEN`. Hit Save and then the Deploy button.
+
+#### 4. Test it via the Alexa simulator
+
+Open the Test tab and set Skill testing is enabled in → Development.
+
+In the simulator, enter:
+
+ask computer wake to wake my computer
+
+Check that:
+
+- Alexa says “The wake request was sent.”
+- Your local server receives the authenticated request.
+
+#### 5. Add the skill to your Echo device
+
+The skill might already be added automatically. To verify:
+
+1. Open the Alexa app on your Android device.
+2. Tap the menu icon and select **Explore Alexa+ Services** -> on the bottom **Skills & Games**.
+3. Scroll to the bottom and tap **Your Skills**.
+4. Find your skill in the list and ensure it is enabled.
+
+#### 6. Test it on your Echo device
+
+Say
+
+```
+Alexa, ask computer wake to wake my computer
+```
+
+It should respond with “The wake request was sent.” To automate things, you can create routines in the Alexa app that trigger this skill based on specific events or schedules. In my case I am using a phrase "I wanna watch TV" in a routine to wake my computer, turn the TV on and my audio system on.
 
 ## Development
 
