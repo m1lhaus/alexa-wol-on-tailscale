@@ -25,7 +25,7 @@ services:
       - source: ts-wol-serve
         target: /config/serve.json
     volumes:
-      - ts-wol-state:/var/lib/tailscale
+      - ./data/tailscale:/var/lib/tailscale
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -109,6 +109,3 @@ networks:
       config:
         - subnet: ${LAN_SUBNET}
           gateway: ${LAN_GATEWAY}
-
-volumes:
-  ts-wol-state:
