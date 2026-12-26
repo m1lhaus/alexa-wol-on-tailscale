@@ -21,7 +21,6 @@ services:
       - TS_SERVE_CONFIG=/config/serve.json
       - TS_ENABLE_HEALTH_CHECK=true
       - TS_LOCAL_ADDR_PORT=127.0.0.1:41234
-      - TS_DISABLE_PORTMAPPER=1   # NAT-PMP/UPnP can't work behind Docker bridge NAT (bridge gateway has no NAT-PMP); stops futile probes
     configs:
       - source: ts-wol-serve
         target: /config/serve.json
